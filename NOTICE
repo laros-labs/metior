@@ -1,0 +1,17 @@
+@laros/metior
+Copyright (c) 2026 Martí Bravo. Licensed under the MIT License (see LICENSE).
+
+This package holds the table of the Unified Code for Units of Measure (UCUM), ucum-essence.xml, unchanged:
+UCUM version 2.2 (revision date 2024-06-17), from https://github.com/ucum-org/ucum at its tag v2.2
+(https://raw.githubusercontent.com/ucum-org/ucum/v2.2/ucum-essence.xml). The data module in
+dist/units/ucum-essence.generated.js is that table converted, nothing changed. The package's own source
+holds UCUM codes too. For the table and the codes:
+
+Copyright 1999-2024 Regenstrief Institute, Inc. All rights reserved.
+Licensed under the UCUM License, Version 1.1 (the "License"); you may not use this file except in
+compliance with the License. You may obtain a copy of the License at https://ucum.org/license
+Unless required by applicable law or agreed to in writing, software distributed under the License is
+distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and limitations under the License.
+
+The Regenstrief Institute and the UCUM Organization do not endorse this package.

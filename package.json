@@ -1,0 +1,86 @@
+{
+  "name": "@laros/metior",
+  "version": "0.1.0",
+  "description": "Exact decimals, UCUM units, amounts and times (ISO 8601, EDTF, RFC 5545): compared, converted and aggregated without floating point",
+  "author": "Martí Bravo",
+  "license": "MIT",
+  "homepage": "https://laros.systems/metior/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/laros-labs/metior.git"
+  },
+  "bugs": {
+    "url": "https://github.com/laros-labs/metior/issues"
+  },
+  "keywords": [
+    "decimal",
+    "ucum",
+    "units",
+    "currency",
+    "iso-8601",
+    "edtf",
+    "rrule",
+    "temporal",
+    "time",
+    "amounts"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "NOTICE",
+    "ucum-essence.xml"
+  ],
+  "exports": {
+    "./decimal": {
+      "bun": "./src/decimal/index.ts",
+      "types": "./dist/decimal/index.d.ts",
+      "default": "./dist/decimal/index.js"
+    },
+    "./units": {
+      "bun": "./src/units/index.ts",
+      "types": "./dist/units/index.d.ts",
+      "default": "./dist/units/index.js"
+    },
+    "./amounts": {
+      "bun": "./src/amounts/index.ts",
+      "types": "./dist/amounts/index.d.ts",
+      "default": "./dist/amounts/index.js"
+    },
+    "./time": {
+      "bun": "./src/time/index.ts",
+      "types": "./dist/time/index.d.ts",
+      "default": "./dist/time/index.js"
+    },
+    "./bridge": {
+      "bun": "./src/bridge/index.ts",
+      "types": "./dist/bridge/index.d.ts",
+      "default": "./dist/bridge/index.js"
+    },
+    "./grounding": {
+      "bun": "./src/grounding/index.ts",
+      "types": "./dist/grounding/index.d.ts",
+      "default": "./dist/grounding/index.js"
+    },
+    "./protocol": {
+      "bun": "./src/protocol/index.ts",
+      "types": "./dist/protocol/index.d.ts",
+      "default": "./dist/protocol/index.js"
+    }
+  },
+  "dependencies": {
+    "decimal.js": "^10.6.0",
+    "rrule-temporal": "^2.3.0",
+    "temporal-polyfill": "^1.0.8",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "typescript": "^7"
+  }
+}
