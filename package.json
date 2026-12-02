@@ -1,6 +1,6 @@
 {
   "name": "@laros/metior",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Exact decimals, UCUM units, amounts and times (ISO 8601, EDTF, RFC 5545): compared, converted and aggregated without floating point",
   "author": "Martí Bravo",
   "license": "MIT",
