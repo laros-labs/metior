@@ -1,0 +1,24 @@
+{
+  "product": "metior",
+  "home": "grounding",
+  "nav": [
+    {
+      "group": "Guide",
+      "items": [
+        { "page": "grounding", "label": "Grounding & Parsing" },
+        { "page": "standards-and-limits", "label": "Standards & Limits" },
+        { "page": "protocol", "label": "Protocol Types" }
+      ]
+    },
+    {
+      "group": "Modules",
+      "items": [
+        { "page": "time", "label": "Time & Dates" },
+        { "page": "units", "label": "UCUM Units" },
+        { "page": "amounts", "label": "Amounts" },
+        { "page": "decimal", "label": "Exact Decimals" },
+        { "page": "bridge", "label": "Time–Amount Bridge" }
+      ]
+    }
+  ]
+}
