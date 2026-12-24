@@ -139,9 +139,12 @@ describe('diffAsAmount', () => {
     expect(text(okValue(r))).toBe('1')
   })
 
-  test('31 January to 28 February is 0 mo; 1 January 2025 to 1 January 2026 is 1 a; wk and mo count whole', () => {
+  test('[fix-79] 31 January to 28 February is 1 mo (to 27 February is 0 mo); 1 January 2025 to 1 January 2026 is 1 a; wk and mo count whole', () => {
     expect(
       text(okValue(diffAsAmount(at('2026-01-31', 'day'), at('2026-02-28', 'day'), 'mo', MADRID))),
+    ).toBe('1')
+    expect(
+      text(okValue(diffAsAmount(at('2026-01-31', 'day'), at('2026-02-27', 'day'), 'mo', MADRID))),
     ).toBe('0')
     expect(
       text(okValue(diffAsAmount(at('2025-01-01', 'day'), at('2026-01-01', 'day'), 'a', MADRID))),
@@ -438,7 +441,31 @@ describe('aggregate (count, sum, mean, min, max, span, sumPer, rate, latest, tre
     expect(okValue(l).unit).toBe('m')
   })
 
-  test('Kinds of scale: sum of Cel is unsupported_for_scale_kind; a delta Cel adds; mean of Cel works; max of [pH] is 7.2 [pH]', () => {
+  test('[metior-hard-cases] Kinds of scale: 1-item sum/mean return x cleanly; 2+ Cel sum, [pH] mean/trend and scale sum are unsupported_for_scale_kind', () => {
+    // 1-item sum/mean return x cleanly (Call 4a)
+    expect(aggregate([{ amount: A('20', 'Cel') }], 'sum')).toMatchObject({
+      status: 'ok',
+      value: A('20', 'Cel'),
+      count: 1,
+    })
+    expect(aggregate([{ amount: A('7.2', '[pH]') }], 'sum')).toMatchObject({
+      status: 'ok',
+      value: A('7.2', '[pH]'),
+      count: 1,
+    })
+    expect(aggregate([{ amount: A('7.2', '[pH]') }], 'mean')).toMatchObject({
+      status: 'ok',
+      value: A('7.2', '[pH]'),
+      count: 1,
+    })
+    expect(
+      aggregate([{ amount: A('7', undefined, { scale: { max: '10' } }) }], 'sum'),
+    ).toMatchObject({
+      status: 'ok',
+      value: A('7', undefined, { scale: { max: '10' } }),
+      count: 1,
+    })
+    // 2+ items enforce scale-kind limits
     expect(
       aggregate([{ amount: A('20', 'Cel') }, { amount: A('22', 'Cel') }], 'sum'),
     ).toMatchObject({ status: 'incomplete', reason: 'unsupported_for_scale_kind' })
@@ -494,7 +521,80 @@ describe('aggregate (count, sum, mean, min, max, span, sumPer, rate, latest, tre
     ).toMatchObject({ status: 'incomplete', reason: 'unsupported_for_scale_kind' })
   })
 
-  test('Ranges and estimates: (3, 4] plus [1, 2] is (4, 6]; a point plus an estimate is a range; mean is the same over the count', () => {
+  test('[metior-hard-cases] Call 4a Option A: 1-item scale mean writes 2 extra decimal places while preserving scale', () => {
+    const twoOnFive = A('2', undefined, { scale: { min: '1', max: '5' } })
+    expect(aggregate([{ amount: twoOnFive }], 'mean')).toMatchObject({
+      status: 'ok',
+      value: {
+        magnitude: { kind: 'point', value: '2.00' },
+        scale: { min: '1', max: '5' },
+      },
+      count: 1,
+    })
+    expect(aggregate([{ amount: twoOnFive }], 'mean', { unit: 'kg' })).toMatchObject({
+      status: 'incomplete',
+      reason: 'mixed_dimensions',
+      count: 1,
+    })
+    expect(
+      aggregate(
+        [{ amount: twoOnFive }, { amount: A('4', undefined, { scale: { min: '1', max: '5' } }) }],
+        'mean',
+      ),
+    ).toMatchObject({
+      status: 'ok',
+      value: {
+        magnitude: { kind: 'point', value: '3.00' },
+        scale: { min: '1', max: '5' },
+      },
+      count: 2,
+    })
+    const tolScale: Amount = {
+      magnitude: {
+        kind: 'estimate',
+        value: '7',
+        spread: { kind: 'plus_minus', delta: '1' },
+        basis: 'tolerance',
+      },
+      scale: { max: '10' },
+    }
+    const tolScaleMean = aggregate([{ amount: tolScale }], 'mean')
+    expect(tolScaleMean).toMatchObject({ status: 'ok', count: 1 })
+    if (tolScaleMean.status === 'ok') {
+      expect(tolScaleMean.value).toEqual({
+        magnitude: {
+          kind: 'estimate',
+          value: '7.00',
+          spread: { kind: 'plus_minus', delta: '1.00' },
+          basis: 'tolerance',
+        },
+        scale: { max: '10' },
+      })
+    }
+    const unbasedScale: Amount = {
+      magnitude: {
+        kind: 'estimate',
+        value: '7',
+        spread: { kind: 'bounds', min: '6', max: '8' },
+      },
+      scale: { max: '10' },
+    }
+    const unbasedScaleMean = aggregate([{ amount: unbasedScale }], 'mean')
+    expect(unbasedScaleMean).toMatchObject({ status: 'ok', count: 1 })
+    if (unbasedScaleMean.status === 'ok') {
+      expect(unbasedScaleMean.value).toEqual({
+        magnitude: {
+          kind: 'estimate',
+          value: '7.00',
+          spread: { kind: 'bounds', min: '6.00', max: '8.00' },
+        },
+        scale: { max: '10' },
+      })
+      expect('basis' in unbasedScaleMean.value.magnitude).toBe(false)
+    }
+  })
+
+  test('[metior-hard-cases] Ranges and estimates: (3, 4] plus [1, 2] is (4, 6]; tolerance estimate adds as range; 1-item sd succeeds while 2+ sd returns statistical_spread', () => {
     const open: Amount = {
       magnitude: { kind: 'range', min: '3', minExclusive: true, max: '4' },
       unit: 'kg',
@@ -512,7 +612,22 @@ describe('aggregate (count, sum, mean, min, max, span, sumPer, rate, latest, tre
     }
     expect(same(mean.min, '2')).toBe(true)
     expect(same(mean.max, '3')).toBe(true)
-    const est: Amount = {
+    const tol: Amount = {
+      magnitude: {
+        kind: 'estimate',
+        value: '82',
+        spread: { kind: 'plus_minus', delta: '0.5' },
+        basis: 'tolerance',
+      },
+      unit: 'kg',
+    }
+    const withTol = okValue(aggregate([{ amount: tol }, { amount: A('3', 'kg') }], 'sum'))
+      .magnitude as { kind: string; min: string; max: string; basis?: string }
+    expect(withTol.kind).toBe('range')
+    expect(same(withTol.min, '84.5')).toBe(true)
+    expect(same(withTol.max, '85.5')).toBe(true)
+    expect(withTol.basis).toBeUndefined()
+    const sdEst: Amount = {
       magnitude: {
         kind: 'estimate',
         value: '82',
@@ -521,12 +636,21 @@ describe('aggregate (count, sum, mean, min, max, span, sumPer, rate, latest, tre
       },
       unit: 'kg',
     }
-    const withPoint = okValue(aggregate([{ amount: est }, { amount: A('3', 'kg') }], 'sum'))
-      .magnitude as { kind: string; min: string; max: string; basis?: string }
-    expect(withPoint.kind).toBe('range')
-    expect(same(withPoint.min, '84.5')).toBe(true)
-    expect(same(withPoint.max, '85.5')).toBe(true)
-    expect(withPoint.basis).toBeUndefined()
+    expect(aggregate([{ amount: sdEst }], 'sum')).toMatchObject({
+      status: 'ok',
+      value: sdEst,
+      count: 1,
+    })
+    expect(aggregate([{ amount: sdEst }], 'mean')).toMatchObject({
+      status: 'ok',
+      value: sdEst,
+      count: 1,
+    })
+    expect(aggregate([{ amount: sdEst }, { amount: A('3', 'kg') }], 'sum')).toMatchObject({
+      status: 'incomplete',
+      reason: 'statistical_spread',
+      count: 2,
+    })
     const points = okValue(aggregate([{ amount: A('1', 'kg') }, { amount: A('2', 'kg') }], 'sum'))
     expect(points.magnitude.kind).toBe('point')
   })

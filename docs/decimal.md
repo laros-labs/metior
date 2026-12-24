@@ -10,7 +10,7 @@ Input accepts up to 100 significant digits and exponents from −400 to 400. Com
 
 - `add`, `sub`, `mul`, `neg`, `abs`, `pow`, and `powerOfTen` work on decimals. `cmp(a, b)` orders decimals and ratios and returns `-1`, `0`, or `1`.
 - `ratio(n, d)` represents an exact quotient as a `Ratio`. `toRatio`, `addRatios`, `subRatios`, `mulRatios`, and `divRatios` let you carry quotients through a calculation.
-- `round(value, places, mode)` rounds at the requested decimal place. Use `'halfAway'` for ties away from zero or `'up'` for any remainder away from zero. `toWhole` returns a `bigint`, rounding halves away from zero.
+- `round(value, places, mode)` rounds at the requested decimal place. Use `'halfAway'` for ties away from zero, `'up'` for any remainder away from zero, `'floor'` toward minus infinity, or `'ceiling'` toward plus infinity. `toWhole` returns a `bigint`, rounding halves away from zero.
 
 ```ts
 import { add, formatDec, ratio, round, toDec, toWhole } from '@laros/metior/decimal'
@@ -36,7 +36,7 @@ console.log(toWhole(ratio(toDec('-7'), toDec('2')))) // -4n
 | `toRatio(x)` | A `Dec` as `x/1`; a `Ratio` with its sign on `n` | `zero_denominator` |
 | `addRatios`, `subRatios`, `mulRatios`, `divRatios` | Exact arithmetic on `Dec \| Ratio`, kept unrounded | `zero_denominator` |
 | `cmp(a, b)` | -1, 0 or 1, exact at any length, a ratio included | `zero_denominator` |
-| `round(x, places, mode)` | Rounded at `places` decimal places, negative for tens. `'halfAway'` rounds half away from zero; `'up'` rounds any remainder away from zero | `invalid_places` |
+| `round(x, places, mode)` | Rounded at `places` decimal places, negative for tens. `'halfAway'` rounds half away from zero, `'up'` rounds any remainder away from zero, `'floor'` toward minus infinity, and `'ceiling'` toward plus infinity | `invalid_places` |
 | `toWhole(x)` | The whole number as a `bigint`, half away from zero | `zero_denominator` |
 | `resolution(text)` | One unit of the last written place: `"82.0"` is 0.1, `"6.022e23"` is 1e20 | `invalid_decimal` |
 

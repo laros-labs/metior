@@ -10,6 +10,8 @@ import {
   type Dec,
   type Ratio,
 } from '../decimal/index.ts'
+import { ucumToBaseUsesOffset } from '../metior.rules.canon.ts'
+import type { UnitScaleKind } from '../metior.types.canon.ts'
 import { freezeDeep } from './freeze.ts'
 import { parseCode, type ParsedCode } from './grammar.ts'
 import { findSymbol, tableOf } from './table.ts'
@@ -287,15 +289,26 @@ export function unitLabels(code: string): { over: string[]; under: string[] } | 
   return parsed === null ? null : labelsOf(parsed)
 }
 
+const UNIT_SCALE_KIND: Readonly<Record<UnitInfo['kind'], UnitScaleKind>> = {
+  ratio: 'ratio',
+  offset: 'offset',
+  oneUnit: 'one_unit',
+}
+
 /** `(value + offset) × factor`; a change of value (`isDelta`) takes the factor alone. */
 export function toBase(value: Dec, unit: UnitInfo, isDelta?: boolean): Ratio {
-  return mulRatios(isDelta ? value : addRatios(value, unit.offset), unit.factor)
+  const shifted = ucumToBaseUsesOffset(UNIT_SCALE_KIND[unit.kind], isDelta === true)
+    ? addRatios(value, unit.offset)
+    : value
+  return mulRatios(shifted, unit.factor)
 }
 
 /** `base ÷ factor − offset`; a change of value (`isDelta`) takes the factor alone. */
 export function fromBase(base: Dec | Ratio, unit: UnitInfo, isDelta?: boolean): Ratio {
   const inUnit = divRatios(base, unit.factor)
-  return isDelta ? inUnit : subRatios(inUnit, unit.offset)
+  return ucumToBaseUsesOffset(UNIT_SCALE_KIND[unit.kind], isDelta === true)
+    ? subRatios(inUnit, unit.offset)
+    : inUnit
 }
 
 let currencies: ReadonlySet<string> | undefined

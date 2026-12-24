@@ -106,3 +106,17 @@ export function readRelativeTime(text: string, locales: readonly string[]): Rela
       Number(a.named) - Number(b.named),
   )
 }
+
+/** Marks ungrounded calendar date fields as disagreed when an unconsumed relative time is present. */
+export function rejectCalendarOnRelative(
+  hasFreeRelative: boolean,
+  prefix: string,
+  status: Record<string, 'matched' | 'ungrounded' | 'disagreed'>,
+): Record<string, 'matched' | 'ungrounded' | 'disagreed'> {
+  if (!hasFreeRelative) return status
+  for (const key of ['year', 'month', 'day'] as const) {
+    const path = `${prefix}${key}`
+    if (status[path] === 'ungrounded') status[path] = 'disagreed'
+  }
+  return status
+}

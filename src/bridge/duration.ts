@@ -25,12 +25,23 @@ import { readUnit, toBase } from '../units/index.ts'
 
 const NS_PER_SECOND = powerOfTen(9)
 
+/** Non-calendar units accepted as exact durations: `s` with any UCUM prefix, `min` and `h`. */
+function isElapsedDurationUnit(unit: string): boolean {
+  if (unit === 'min' || unit === 'h' || unit === 's') return true
+  return (
+    /^[a-zA-Z]{1,2}s$/.test(unit) &&
+    readUnit(unit)?.dimension === 's' &&
+    readUnit(`${unit.slice(0, -1)}m`)?.dimension === 'm'
+  )
+}
+
 /** A point of dimension `s` with no label, currency, scale or `approx`: what a duration can be. */
 function durationValueOf(a: Amount): { value: string; unit: string } | null {
   const { magnitude } = a
   if (magnitude.kind !== 'point' || a.currency !== undefined || a.scale !== undefined) return null
   if (a.approx || a.isDelta) return null
   const unit = a.unit ?? '1'
+  if (CALENDAR_DESIGNATORS[unit] === undefined && !isElapsedDurationUnit(unit)) return null
   const info = readUnit(unit)
   const labelled = info !== null && info.labels.over.length + info.labels.under.length > 0
   if (!info || info.dimension !== 's' || labelled) return null

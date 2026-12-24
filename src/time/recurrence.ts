@@ -1,5 +1,7 @@
 import { RRuleTemporal } from 'rrule-temporal'
 import { Temporal } from 'temporal-polyfill'
+import { ruleUnitFromFreq } from '../metior.rules.canon.ts'
+import type { RruleFreq } from '../metior.types.canon.ts'
 import {
   addCalendarParts,
   durationKeyOf,
@@ -82,9 +84,9 @@ function readStart(start: Recurrence['start']): ReturnType<typeof readPoint> {
 /** A plan read and checked: a start at day, hour or minute in an IANA zone, a rule and a length above zero. */
 function readPlan(rec: Recurrence): Plan {
   const { start } = rec
+  const read = readStart(start)
   const plain = start.approx === undefined && start.sigDigits === undefined
   if (!START_PRECISIONS.has(start.precision) || !plain) return refuse('invalid_value')
-  const read = readStart(start)
   if (read.zone === undefined || isOffset(read.zone)) return refuse('invalid_value')
   const wall = read.period.start
   if (wall.year < FIRST_YEAR || wall.year > LAST_YEAR) return refuse('invalid_value')
@@ -156,7 +158,8 @@ function createWalk(plan: Plan, end?: bigint): Walk {
 }
 
 // rrule-temporal throws a plain Error once one query walks past maxIterations periods or its budget of
-// candidate times; there the walk stops. Source: https://github.com/ggaabe/rrule-temporal/tree/v2.3.0#manual-options
+// candidate times; the walk stops with `expansion_limit` so callers do not see a silently short list.
+// Source: https://github.com/ggaabe/rrule-temporal/tree/v2.3.0#manual-options
 const isWalkBound = (error: unknown): boolean =>
   error instanceof Error && /^Maximum (?:iterations|candidate evaluations) \(/.test(error.message)
 
@@ -164,7 +167,7 @@ function findNext(walk: Walk, after: bigint, inclusive: boolean): bigint | null 
   try {
     return walk.rule.next(floating(after), inclusive)?.epochNanoseconds ?? null
   } catch (error) {
-    if (isWalkBound(error)) return null
+    if (isWalkBound(error)) return refuse('expansion_limit')
     throw error
   }
 }
@@ -215,10 +218,14 @@ function walkPlan(
 /** A rule with no occurrence in the first MAX_EMPTY_STEPS steps from its start, or none before its UNTIL, never occurs: `invalid_rrule`. */
 function refuseIfNever(plan: Plan): void {
   let occurs = false
-  walkPlan(plan, createWalk(plan), plan.wall, () => {
-    occurs = true
-    return false
-  })
+  try {
+    walkPlan(plan, createWalk(plan), plan.wall, () => {
+      occurs = true
+      return false
+    })
+  } catch (error) {
+    if (!(error instanceof TimeError && error.code === 'expansion_limit')) throw error
+  }
   if (!occurs) refuse('invalid_rrule')
 }
 
@@ -241,12 +248,17 @@ export function findOccurrence(
   const walkFrom = hasClock(from.year) ? from : utcWall(MIN_CLOCK_NS)
   const bound = end === undefined ? undefined : end.year > CLOCK_YEARS ? MAX_CLOCK_NS : utcNs(end)
   let found: Wall | null = null
-  walkRule(createWalk(plan, bound), walkFrom, (wall) => {
-    if (!hasClock(wall.year) || (bound !== undefined && utcNs(wall) >= bound)) return false
-    if (!accepts(wall)) return true
-    found = wall
-    return false
-  })
+  try {
+    walkRule(createWalk(plan, bound), walkFrom, (wall) => {
+      if (!hasClock(wall.year) || (bound !== undefined && utcNs(wall) >= bound)) return false
+      if (!accepts(wall)) return true
+      found = wall
+      return false
+    })
+  } catch (error) {
+    if (error instanceof TimeError && error.code === 'expansion_limit') return null
+    throw error
+  }
   return found
 }
 
@@ -273,11 +285,16 @@ export function expandRecurrence(
   const page = createPage(start, end)
   const after = wallOf(start - NS_PER_DAY, plan.zone)
   const validStart = utcNs(after) < utcNs(plan.wall) ? plan.wall : after
-  walkPlan(plan, walk, validStart, (wall, at) => {
-    if (wall.year > CLOCK_YEARS) return false
-    if (!hasClock(wall.year) || !hasClock(wallOf(at, plan.zone).year)) return true
-    return page.take(wall, at)
-  })
+  try {
+    walkPlan(plan, walk, validStart, (wall, at) => {
+      if (wall.year > CLOCK_YEARS) return false
+      if (!hasClock(wall.year) || !hasClock(wallOf(at, plan.zone).year)) return true
+      return page.take(wall, at)
+    })
+  } catch (error) {
+    if (!(error instanceof TimeError && error.code === 'expansion_limit' && page.isFull()))
+      throw error
+  }
   return page.list().map(([at, wall]) => occurrenceAt(wall, at, plan))
 }
 
@@ -300,7 +317,8 @@ function createPage(from: bigint, to: bigint) {
   }
   const list = (): [bigint, Wall][] =>
     [...listed].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, OCCURRENCE_LIMIT)
-  return { take, list }
+  const isFull = (): boolean => listed.size === OCCURRENCE_LIMIT
+  return { take, list, isFull }
 }
 
 function occurrenceAt(wall: Wall, at: bigint, plan: Plan): Occurrence {
@@ -325,14 +343,14 @@ export function sameRecurrence(a: Recurrence, b: Recurrence): boolean {
 }
 
 /** The unit each `FREQ` steps by (RFC 5545 § 3.3.10). */
-const FREQ_UNITS: Readonly<Record<string, Precision>> = {
-  YEARLY: 'year',
-  MONTHLY: 'month',
-  WEEKLY: 'week',
-  DAILY: 'day',
-  HOURLY: 'hour',
-  MINUTELY: 'minute',
-  SECONDLY: 'second',
+const SPEC_FREQ: Readonly<Record<string, RruleFreq>> = {
+  YEARLY: 'yearly',
+  MONTHLY: 'monthly',
+  WEEKLY: 'weekly',
+  DAILY: 'daily',
+  HOURLY: 'hourly',
+  MINUTELY: 'minutely',
+  SECONDLY: 'secondly',
 }
 
 /**
@@ -347,8 +365,9 @@ export function ruleUnitOf(rule: string): Precision {
   } catch {
     return refuse('invalid_rrule')
   }
+  const freq = SPEC_FREQ[parsed.freq]
   const named: (Precision | false | undefined)[] = [
-    FREQ_UNITS[parsed.freq],
+    freq && ruleUnitFromFreq(freq),
     parsed.byMonth !== undefined && 'month',
     parsed.byWeekNo !== undefined && 'week',
     (parsed.byYearDay ?? parsed.byMonthDay ?? parsed.byDay) !== undefined && 'day',

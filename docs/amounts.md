@@ -19,7 +19,7 @@ console.log(sameValue(point('19.4', 'Cel'), point('20', 'Cel'))) // false
 console.log(convert(point('10', 'm'), 'kg')) // null
 ```
 
-`convert(amount, unit)` converts compatible units and rounds once if the decimal expansion repeats. Incompatible dimensions, unsupported scales, and unknown units return `null`. `formatResult(ratio, finest, extraPlaces?)` applies the result-rounding rule directly. `finestOf(amount)` gives the smallest written increment in the amount’s own unit.
+`convert(amount, unit, extraPlaces?)` converts compatible units and rounds once if the decimal expansion repeats; with `extraPlaces`, always writes that many decimal places more. Incompatible dimensions, unsupported scales, and unknown units return `null`. `formatResult(ratio, finest, extraPlaces?)` applies the result-rounding rule directly. `finestOf(amount)` gives the smallest written increment in the amount’s own unit.
 
 ## Compare, sort, and group readings
 
@@ -38,7 +38,7 @@ console.log(convert(point('10', 'm'), 'kg')) // null
 | `compareOrder(a, b)` | -1, 0 or 1, exact and with no grid: centre, low end, high end, then shape, basis, level and open ends; `null` across dimension keys | none: `null` |
 | `overlaps(a, b)` | The two exact intervals share a point, open ends honoured; `false` across dimension keys | |
 | `covers(a, b)` | `a`'s interval contains `b`'s; `false` across dimension keys | |
-| `convert(a, unit)` | The amount in another unit of its dimension key, each decimal rounded once: in full when it ends, else at the fewest places no coarser than its finest written resolution. `null` across dimension keys, for a scale or arbitrary unit, an unread code, or a result outside the written grammar | none: `null` |
+| `convert(a, unit, extraPlaces?)` | The amount in another unit of its dimension key, each decimal rounded once: in full when it ends, else at the fewest places no coarser than its finest written resolution (or always `extraPlaces` more when given). `null` across dimension keys, for a scale or arbitrary unit, an unread code, or a result outside the written grammar | none: `null` |
 | `formatResult(r, finest, extraPlaces?)` | The one rounding of a computed result, as text. With `extraPlaces` (a mean, a trend), always that many places more: `82.50`. `null` outside the written grammar | none: `null` |
 
 See also [Units](./units.md) and [Standards, errors, and limits](./standards-and-limits.md).

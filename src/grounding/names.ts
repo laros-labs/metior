@@ -6,9 +6,10 @@ interface NameIndex<T> {
 
 type Constructor = { supportedLocalesOf(locales: string): string[] }
 
-/** A name as it is compared: NFC, lower-cased in the locale, a curly apostrophe as `'`, every run of spaces one space. */
+/** A name as it is compared: bidi format marks stripped, NFC, lower-cased in the locale, a curly apostrophe as `'`, every run of spaces one space. */
 export const foldName = (text: string, locale: string): string =>
   text
+    .replace(/\p{Bidi_Control}/gu, '')
     .normalize('NFC')
     .toLocaleLowerCase(locale)
     .replace(/\u2019/gu, "'")

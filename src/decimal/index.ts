@@ -1,4 +1,5 @@
 import { Decimal } from 'decimal.js'
+import { formatDecError, powError, roundError } from '../metior.rules.canon.ts'
 
 // Source: https://mikemcl.github.io/decimal.js/#Dclone (a clone keeps these settings off the shared constructor)
 const PRECISION = 1000
@@ -70,21 +71,20 @@ export function toDec(text: string): Dec {
   return seal(new D(text))
 }
 
-/** decimal.js's own limit on places and significant digits. */
-const MAX_PLACES = 1e9
 const checkPlaces = (places: number): void => {
-  if (!Number.isInteger(places) || Math.abs(places) > MAX_PLACES) refuse('invalid_places')
+  if (!Number.isSafeInteger(places) || roundError(places) !== 'ok') refuse('invalid_places')
 }
 
 /** Ten to a whole power, the place `exponent` names (1e-3 for -3), at any exponent decimal.js holds. */
 export function powerOfTen(exponent: number): Dec {
-  if (!Number.isInteger(exponent) || Math.abs(exponent) > MAX_PLACES) refuse('invalid_exponent')
+  if (!Number.isSafeInteger(exponent) || powError(exponent, true) !== 'ok')
+    refuse('invalid_exponent')
   return seal(tenTo(exponent))
 }
 
 /** `d` to a whole power from 0, exact while the result's digits fit in 1,000. */
 export function pow(d: Dec, exponent: number): Dec {
-  if (!Number.isInteger(exponent) || exponent < 0 || exponent > MAX_PLACES)
+  if (!Number.isSafeInteger(exponent) || powError(exponent, false) !== 'ok')
     refuse('invalid_exponent')
   return seal(open(d).pow(exponent))
 }
@@ -96,8 +96,8 @@ export function formatDec(d: Dec, places?: number): string {
     const plain = value.toFixed()
     return isDecimal(plain) ? plain : value.toExponential().replace('e+', 'e')
   }
-  checkPlaces(places)
-  if (places < 0) return refuse('invalid_places')
+  if (!Number.isSafeInteger(places) || formatDecError(places) !== 'ok')
+    return refuse('invalid_places')
   return unsigned(value.toDecimalPlaces(places, Decimal.ROUND_HALF_UP)).toFixed(places)
 }
 
@@ -125,72 +125,212 @@ function asRatio(x: Dec | Ratio): { n: Decimal; d: Decimal } {
 export const toRatio = (x: Dec | Ratio): Ratio =>
   isDec(x) ? { n: x, d: seal(ONE) } : ratio(x.n, x.d)
 
-const sealRatio = (n: Decimal, d: Decimal): Ratio => ratio(seal(n), seal(d))
+/** The greatest common divisor of two non-negative integers, not both zero. */
+function gcdOf(a: bigint, b: bigint): bigint {
+  let x = a < 0n ? -a : a
+  let y = b < 0n ? -b : b
+  while (y !== 0n) {
+    const t = x % y
+    x = y
+    y = t
+  }
+  return x
+}
+
+/** A decimal as an exact integer without trailing zeros and its base-10 exponent. */
+function scaledOf(d: Decimal): { int: bigint; exp: number } {
+  if (d.isZero()) return { int: 0n, exp: 0 }
+  const [mantissa = '0', exponent = '0'] = d.toString().split('e')
+  const [whole = '0', fraction = ''] = mantissa.split('.')
+  const minus = whole.startsWith('-')
+  const raw = whole.replace('-', '') + fraction
+  const first = raw.search(/[1-9]/)
+  const trimmed = raw.slice(first).replace(/0+$/, '')
+  const tz = raw.length - first - trimmed.length
+  return {
+    int: (minus ? -1n : 1n) * BigInt(trimmed),
+    exp: Number(exponent) - fraction.length + tz,
+  }
+}
+
+/** A `Dec` built from an exact integer and base-10 exponent, widening past 1,000 digits when needed. */
+function buildDec(int: bigint, exp: number): Dec {
+  if (int === 0n) return seal(ZERO)
+  const neg = int < 0n
+  const digits = (neg ? -int : int).toString()
+  const sig = digits.replace(/0+$/, '')
+  const finalExp = exp + digits.length - sig.length
+  const text = `${neg ? '-' : ''}${sig}${finalExp === 0 ? '' : `e${finalExp}`}`
+  if (sig.length <= PRECISION) return seal(new D(text))
+  // Source: https://mikemcl.github.io/decimal.js/#precision (preserve every reduced digit past module precision)
+  const Wide = Decimal.clone({ precision: sig.length, rounding: Decimal.ROUND_HALF_UP })
+  return seal(new Wide(text))
+}
+
+/** A reduced ratio from `(ni / di) * 10^exp`, exact at any digit count with factors of 2 and 5 cancelled. */
+function sealRatioScaled(ni: bigint, di: bigint, exp: number): Ratio {
+  let num = di < 0n ? -ni : ni
+  let den = di < 0n ? -di : di
+  if (num === 0n) return { n: seal(ZERO), d: seal(ONE) }
+  const g = gcdOf(num, den)
+  num /= g
+  den /= g
+  let e = exp
+  while (e > 0 && den % 10n === 0n) {
+    den /= 10n
+    e -= 1
+  }
+  while (e > 0 && den % 2n === 0n) {
+    den /= 2n
+    num *= 5n
+    e -= 1
+  }
+  while (e > 0 && den % 5n === 0n) {
+    den /= 5n
+    num *= 2n
+    e -= 1
+  }
+  while (e < 0 && num % 10n === 0n) {
+    num /= 10n
+    e += 1
+  }
+  while (e < 0 && num % 2n === 0n) {
+    num /= 2n
+    den *= 5n
+    e += 1
+  }
+  while (e < 0 && num % 5n === 0n) {
+    num /= 5n
+    den *= 2n
+    e += 1
+  }
+  return e >= 0
+    ? { n: buildDec(num, e), d: buildDec(den, 0) }
+    : { n: buildDec(num, 0), d: buildDec(den, -e) }
+}
+
+function ratioScaled(x: Dec | Ratio): { ni: bigint; di: bigint; exp: number } {
+  const ax = asRatio(x)
+  const nx = scaledOf(ax.n)
+  const dx = scaledOf(ax.d)
+  return { ni: nx.int, di: dx.int, exp: nx.exp - dx.exp }
+}
 
 export function addRatios(a: Dec | Ratio, b: Dec | Ratio): Ratio {
-  const x = asRatio(a)
-  const y = asRatio(b)
-  return sealRatio(x.n.times(y.d).plus(y.n.times(x.d)), x.d.times(y.d))
+  const x = ratioScaled(a)
+  const y = ratioScaled(b)
+  if (x.ni === 0n) return sealRatioScaled(y.ni, y.di, y.exp)
+  if (y.ni === 0n) return sealRatioScaled(x.ni, x.di, x.exp)
+  const minE = Math.min(x.exp, y.exp)
+  const lhs = x.ni * y.di * 10n ** BigInt(x.exp - minE)
+  const rhs = y.ni * x.di * 10n ** BigInt(y.exp - minE)
+  return sealRatioScaled(lhs + rhs, x.di * y.di, minE)
 }
 
 export function subRatios(a: Dec | Ratio, b: Dec | Ratio): Ratio {
-  const x = asRatio(a)
-  const y = asRatio(b)
-  return sealRatio(x.n.times(y.d).minus(y.n.times(x.d)), x.d.times(y.d))
+  const x = ratioScaled(a)
+  const y = ratioScaled(b)
+  if (x.ni === 0n) return sealRatioScaled(-y.ni, y.di, y.exp)
+  if (y.ni === 0n) return sealRatioScaled(x.ni, x.di, x.exp)
+  const minE = Math.min(x.exp, y.exp)
+  const lhs = x.ni * y.di * 10n ** BigInt(x.exp - minE)
+  const rhs = y.ni * x.di * 10n ** BigInt(y.exp - minE)
+  return sealRatioScaled(lhs - rhs, x.di * y.di, minE)
 }
 
 export function mulRatios(a: Dec | Ratio, b: Dec | Ratio): Ratio {
-  const x = asRatio(a)
-  const y = asRatio(b)
-  return sealRatio(x.n.times(y.n), x.d.times(y.d))
+  const x = ratioScaled(a)
+  const y = ratioScaled(b)
+  return sealRatioScaled(x.ni * y.ni, x.di * y.di, x.exp + y.exp)
 }
 
 /** `a ÷ b`; a RangeError `zero_denominator` when `b` is zero. */
 export function divRatios(a: Dec | Ratio, b: Dec | Ratio): Ratio {
-  const x = asRatio(a)
-  const y = asRatio(b)
-  return sealRatio(x.n.times(y.d), x.d.times(y.n))
+  const x = ratioScaled(a)
+  const y = ratioScaled(b)
+  if (y.ni === 0n) return refuse('zero_denominator')
+  return sealRatioScaled(x.ni * y.di, x.di * y.ni, x.exp - y.exp)
 }
 
-/** The product of two decimals with every digit it has, past the 1,000 the module keeps. */
-function fullProduct(a: Decimal, b: Decimal): Decimal {
-  const digits = a.precision() + b.precision()
-  if (digits <= PRECISION) return a.times(b)
-  // Source: https://mikemcl.github.io/decimal.js/#precision (a product needs the digits of both factors)
-  const Wide = Decimal.clone({ precision: digits, rounding: Decimal.ROUND_HALF_UP })
-  return new Wide(a).times(new Wide(b))
+function cmpScaled(lhs: bigint, e1: number, rhs: bigint, e2: number): -1 | 0 | 1 {
+  if (lhs === 0n && rhs === 0n) return 0
+  if (lhs === 0n) return rhs > 0n ? -1 : 1
+  if (rhs === 0n) return lhs > 0n ? 1 : -1
+  if (lhs < 0n !== rhs < 0n) return lhs < 0n ? -1 : 1
+  const s1 = (lhs < 0n ? -lhs : lhs).toString()
+  const s2 = (rhs < 0n ? -rhs : rhs).toString()
+  const sci1 = e1 + s1.length
+  const sci2 = e2 + s2.length
+  let mag: -1 | 0 | 1
+  if (sci1 !== sci2) {
+    mag = sci1 < sci2 ? -1 : 1
+  } else {
+    const len = Math.max(s1.length, s2.length)
+    const p1 = s1.padEnd(len, '0')
+    const p2 = s2.padEnd(len, '0')
+    mag = p1 < p2 ? -1 : p1 > p2 ? 1 : 0
+  }
+  return lhs < 0n ? (-mag as -1 | 0 | 1) : mag
 }
 
 /** Exact, a ratio included, at any length: cross products are compared with all their digits. */
 export function cmp(a: Dec | Ratio, b: Dec | Ratio): -1 | 0 | 1 {
-  const x = asRatio(a)
-  const y = asRatio(b)
-  return fullProduct(x.n, y.d).comparedTo(fullProduct(y.n, x.d)) as -1 | 0 | 1
+  const x = ratioScaled(a)
+  const y = ratioScaled(b)
+  return cmpScaled(x.ni * y.di, x.exp, y.ni * x.di, y.exp)
 }
 
-/** The whole number of `n / d`, `d` above zero, rounded exactly: no division's last place decides it. */
-function wholeOf(n: Decimal, d: Decimal, mode: 'halfAway' | 'up'): Decimal {
-  const r = n.abs()
-  let k = r.dividedBy(d).toDecimalPlaces(0, Decimal.ROUND_DOWN)
-  if (k.times(d).greaterThan(r)) k = k.minus(1)
-  if (k.plus(1).times(d).lessThanOrEqualTo(r)) k = k.plus(1)
-  const rest = r.minus(k.times(d))
-  const away = mode === 'up' ? !rest.isZero() : rest.times(2).greaterThanOrEqualTo(d)
-  if (away) k = k.plus(1)
-  return n.isNegative() ? k.negated() : k
+type RoundMode = 'halfAway' | 'up' | 'floor' | 'ceiling'
+
+/** The whole number of `(ni * 10^exp) / di`, `di` above zero, rounded exactly at any length. */
+function wholeOfScaled(ni: bigint, di: bigint, exp: number, mode: RoundMode): bigint {
+  if (ni === 0n) return 0n
+  const neg = ni < 0n
+  const nAbs = neg ? -ni : ni
+  let k: bigint
+  let hasRest: boolean
+  let halfUp: boolean
+  if (exp >= 0) {
+    const num = nAbs * 10n ** BigInt(exp)
+    k = num / di
+    const rest = num % di
+    hasRest = rest !== 0n
+    halfUp = 2n * rest >= di
+  } else if (cmpScaled(nAbs, exp, di, 0) < 0) {
+    k = 0n
+    hasRest = true
+    halfUp = cmpScaled(2n * nAbs, exp, di, 0) >= 0
+  } else {
+    const den = di * 10n ** BigInt(-exp)
+    k = nAbs / den
+    const rest = nAbs % den
+    hasRest = rest !== 0n
+    halfUp = 2n * rest >= den
+  }
+  const away =
+    mode === 'up'
+      ? hasRest
+      : mode === 'floor'
+        ? neg && hasRest
+        : mode === 'ceiling'
+          ? !neg && hasRest
+          : halfUp
+  if (away) k += 1n
+  return neg ? -k : k
 }
 
-/** At `places` decimal places, negative for tens; `up` is away from zero. */
-export function round(r: Dec | Ratio, places: number, mode: 'halfAway' | 'up'): Dec {
+/** At `places` decimal places, negative for tens; `up` is away from zero, `floor` toward −∞, `ceiling` toward +∞. */
+export function round(r: Dec | Ratio, places: number, mode: RoundMode): Dec {
   checkPlaces(places)
-  const { n, d } = asRatio(r)
-  return seal(wholeOf(n.times(tenTo(places)), d, mode).times(tenTo(-places)))
+  const { ni, di, exp } = ratioScaled(r)
+  if (di === 1n && exp + places >= 0) return buildDec(ni, exp)
+  return buildDec(wholeOfScaled(ni, di, exp + places, mode), -places)
 }
 
 /** Half away from zero: a grid key. */
 export function toWhole(r: Dec | Ratio): bigint {
-  const { n, d } = asRatio(r)
-  return BigInt(unsigned(wholeOf(n, d, 'halfAway')).toFixed())
+  const { ni, di, exp } = ratioScaled(r)
+  return wholeOfScaled(ni, di, exp, 'halfAway')
 }
 
 /** The decimal places a written decimal shows: "82.40" is 2, "6.022e23" is 0, "1.5e-6" is 7. */

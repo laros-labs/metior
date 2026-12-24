@@ -8,6 +8,8 @@ import {
   toWhole,
   type Ratio,
 } from '../decimal/index.ts'
+import { shapeOrderRank } from '../metior.rules.canon.ts'
+import type { MagnitudeKind } from '../metior.types.canon.ts'
 import { toBase, type UnitInfo } from '../units/index.ts'
 import { convert, formatResult } from './convert.ts'
 import { dimensionKey, sameText, scaleKindOf } from './dimension.ts'
@@ -83,7 +85,11 @@ export function sameValue(a: Amount, b: Amount, grid?: Grid): boolean {
   return on !== null && keyOf(a, on) === keyOf(b, on)
 }
 
-const SHAPES = ['point', 'estimate', 'range'] as const
+function specShapeOf(m: Amount['magnitude']): MagnitudeKind {
+  if (m.kind === 'point') return 'point'
+  if (m.kind === 'range') return 'range'
+  return m.spread.kind === 'plus_minus' ? 'estimate_pm' : 'estimate_bounds'
+}
 
 const compareText = (a: string | undefined, b: string | undefined): number =>
   a === b ? 0 : a === undefined ? -1 : b === undefined ? 1 : a < b ? -1 : 1
@@ -102,7 +108,7 @@ export function compareOrder(a: Amount, b: Amount): -1 | 0 | 1 | null {
     cmp(x.centre, y.centre) ||
     comparePlaces(lowPlace(x.low), lowPlace(y.low)) ||
     comparePlaces(highPlace(x.high), highPlace(y.high)) ||
-    SHAPES.indexOf(ma.kind) - SHAPES.indexOf(mb.kind) ||
+    shapeOrderRank(specShapeOf(ma)) - shapeOrderRank(specShapeOf(mb)) ||
     compareText(
       ma.kind === 'estimate' ? ma.basis : undefined,
       mb.kind === 'estimate' ? mb.basis : undefined,

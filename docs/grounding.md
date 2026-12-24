@@ -1,6 +1,6 @@
 # `@laros/metior/grounding`
 
-Readers that turn text into values, using only `Intl` and the locales passed in. Pass a list of locales to the word readers. A reader returns every distinct supported reading in any of the locales, sorted and without repeats, and returns `[]` or `null` when there is none. No reader picks one. Names are compared after Unicode normalisation (NFC) and lower-casing in the locale, with the curly apostrophe folded and whitespace collapsed. Host locale data determines which spellings are available. No reader throws on text.
+Readers that turn text into values, using only `Intl` and the locales passed in. Pass a list of locales to the word readers. A reader returns every distinct supported reading in any of the locales, sorted and without repeats, and returns `[]` or `null` when there is none. No reader picks one. Names are compared after stripping Unicode bidirectional control characters (`\p{Bidi_Control}`), Unicode normalisation (NFC), and lower-casing in the locale, with the curly apostrophe folded and whitespace collapsed. Host locale data determines which spellings are available. No reader throws on text.
 
 ```ts
 import { readDayPeriod, readMarks, readRelativeTime, readZone, validateTimeExpression } from '@laros/metior/grounding'

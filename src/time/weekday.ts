@@ -9,7 +9,7 @@ import {
 import { refuse } from './errors.ts'
 import { fromNs, hasClock, placeWall, toCivil, type Instant } from './instant.ts'
 import { readPoint } from './point.ts'
-import { isClockPrecision } from './precision.ts'
+import { isZonedPrecision } from './precision.ts'
 import type { TimePoint } from './shapes.ts'
 import { readContext, zoneFor } from './span.ts'
 
@@ -20,7 +20,7 @@ export function weekdayOf(d: CivilDate | TimePoint, contextZone?: string): Weekd
   if (!('kind' in d)) return civilWeekday(d)
   const context = readContext(contextZone)
   const read = readPoint(d)
-  if (!isClockPrecision(d.precision) || !hasClock(read.period.start.year))
+  if (!isZonedPrecision(d.precision) || !hasClock(read.period.start.year))
     return weekdayOfDays(daysFromCivil(read.period.start))
   const zone = zoneFor(read, context)
   const start = fromNs(placeWall(read.period.start, zone))

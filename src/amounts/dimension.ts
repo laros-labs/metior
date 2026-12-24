@@ -25,7 +25,9 @@ export function dimensionKey(a: Amount): string {
 }
 
 export function scaleKindOf(a: Amount): 'ratio' | 'offset' | 'scale' | 'oneUnit' {
+  const kind = unitOf(a).kind
+  if (kind === 'oneUnit') return 'oneUnit'
   if (a.scale) return 'scale'
   if (a.isDelta) return 'ratio'
-  return unitOf(a).kind
+  return kind
 }

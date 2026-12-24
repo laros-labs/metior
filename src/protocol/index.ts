@@ -7,6 +7,7 @@ export type IncompleteReason =
   | 'unsupported_for_scale_kind'
   | 'insufficient_points'
   | 'inexact_time'
+  | 'statistical_spread'
 
 export interface AggregateBasis {
   hasApprox: boolean

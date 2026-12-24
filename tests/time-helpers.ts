@@ -68,6 +68,7 @@ const TIME_ERROR_CODES = [
   'inverted_interval',
   'precision_mismatch',
   'invalid_rrule',
+  'expansion_limit',
   'invalid_value',
 ]
 

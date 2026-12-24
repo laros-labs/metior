@@ -52,4 +52,5 @@ export {
   type TimeResolution,
 } from './expression.ts'
 export { inheritRangeEnd, toTimes } from './resolve.ts'
+export { settleByDaypart } from './occurrence.ts'
 export { toWeekday, weekdayOf } from './weekday.ts'

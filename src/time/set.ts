@@ -1,3 +1,4 @@
+import { toTimesStatus } from '../metior.rules.canon.ts'
 import { assume, assumedBy, joinAssumed, orderCandidates, type Context } from './candidates.ts'
 import { formatDuration, parsePositiveDuration } from './duration.ts'
 import { refuse } from './errors.ts'
@@ -255,7 +256,10 @@ export function resolveSet(t: TimeExpression, ctx: Context, locate: Locate): Tim
   const located = LOCATING.some((k) => t[k] !== undefined)
   const grouping = readGrouping(t, ctx.policy)
   if (grouping && t.month !== undefined) return refuse('invalid_value')
-  if (t.freq !== undefined && !isSpecific(t)) {
+  if (
+    toTimesStatus('set', t.freq !== undefined, isSpecific(t)) === 'unlocated_set' &&
+    t.freq !== undefined
+  ) {
     if (t.duration === undefined || located || grouping) return refuse('invalid_value')
     const period = formatDuration(parsePositiveDuration(t.duration))
     return { status: 'unlocated_set', period, ...(t.quant && { quant: t.quant }), freq: t.freq }

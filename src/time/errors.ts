@@ -12,6 +12,7 @@ export const TimeErrorCode = z.enum([
   'inverted_interval',
   'precision_mismatch',
   'invalid_rrule',
+  'expansion_limit',
 ])
 export type TimeErrorCode = z.infer<typeof TimeErrorCode>
 

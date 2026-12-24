@@ -84,20 +84,16 @@ describe('relative time over every Intl locale', () => {
 
 describe('collisions return every reading, never one chosen', () => {
   // §10: "names come only from Intl, for the locales passed in".
-  test.each(['कल', 'परसों'])(
-    'Hindi %s returns exactly the day counts Intl emits for it',
-    (text) => {
-      const counts = [-2, -1, 0, 1, 2].filter((count) =>
-        (['long', 'short', 'narrow'] as const).some(
-          (style) =>
-            foldName(rel('hi', 'auto', style, count, 'day'), 'hi') === foldName(text, 'hi'),
-        ),
-      )
-      expect(readRelativeTime(text, ['hi'])).toEqual(
-        counts.map((count) => ({ unit: 'day', count, named: true })),
-      )
-    },
-  )
+  test.each(['कल', 'परसों'])('Hindi %s returns exactly the day counts Intl emits for it', (text) => {
+    const counts = [-2, -1, 0, 1, 2].filter((count) =>
+      (['long', 'short', 'narrow'] as const).some(
+        (style) => foldName(rel('hi', 'auto', style, count, 'day'), 'hi') === foldName(text, 'hi'),
+      ),
+    )
+    expect(readRelativeTime(text, ['hi'])).toEqual(
+      counts.map((count) => ({ unit: 'day', count, named: true })),
+    )
+  })
 
   test('a real collision in the host Intl table returns every reading', () => {
     // §10: "collisions return every reading ... never picking one".
@@ -310,7 +306,23 @@ describe('real inputs across grounding readers', () => {
 })
 
 describe('validateTimeExpression (grounding a TimeExpression against text)', () => {
-  test('Catalan expression: relation and meridiem ungrounded, weekday and hour matched', () => {
+  test('Catalan expression: relation ungrounded, weekday and hour matched on h23 clock while bare "2" disagrees with pm', () => {
+    expect(
+      validateTimeExpression(
+        { type: 'TIME', weekday: 1, relation: 'next', hour: 2 },
+        'dilluns vinent a les 2',
+        ['ca'],
+      ),
+    ).toEqual({
+      parts: {
+        weekday: 'matched',
+        relation: 'ungrounded',
+        hour: 'matched',
+      },
+      matched: ['hour', 'weekday'],
+      ungrounded: ['relation'],
+      disagreed: [],
+    })
     expect(
       validateTimeExpression(
         { type: 'TIME', weekday: 1, relation: 'next', hour: 2, meridiem: 'pm' },
@@ -321,11 +333,27 @@ describe('validateTimeExpression (grounding a TimeExpression against text)', () 
       parts: {
         weekday: 'matched',
         relation: 'ungrounded',
-        hour: 'matched',
+        hour: 'disagreed',
         meridiem: 'ungrounded',
       },
-      matched: ['hour', 'weekday'],
+      matched: ['weekday'],
       ungrounded: ['meridiem', 'relation'],
+      disagreed: ['hour'],
+    })
+    expect(
+      validateTimeExpression(
+        { type: 'TIME', weekday: 1, relation: 'next', hour: 14 },
+        'dilluns vinent a les 14',
+        ['ca'],
+      ),
+    ).toEqual({
+      parts: {
+        weekday: 'matched',
+        relation: 'ungrounded',
+        hour: 'matched',
+      },
+      matched: ['hour', 'weekday'],
+      ungrounded: ['relation'],
       disagreed: [],
     })
   })
@@ -357,20 +385,60 @@ describe('validateTimeExpression (grounding a TimeExpression against text)', () 
     ).toEqual(['offset'])
   })
 
-  test('"10pm to 2am": endPoint.hour 3 disagrees, and swapped ends disagree', () => {
-    const range = (b: number, e: number) =>
+  test('unconsumed relative-time words reject bare calendar dates without offset or relation', () => {
+    expect(
+      validateTimeExpression({ type: 'DATE', month: 5, day: 9 }, 'yesterday', ['en']).disagreed,
+    ).toEqual(expect.arrayContaining(['day', 'month']))
+    expect(
+      validateTimeExpression({ type: 'DATE', day: 9 }, 'yesterday', ['en']).disagreed,
+    ).toContain('day')
+    expect(
+      validateTimeExpression({ type: 'DATE', year: 2023, month: 5, day: 9 }, 'tomorrow', ['en'])
+        .disagreed,
+    ).toEqual(expect.arrayContaining(['year', 'month', 'day']))
+    expect(
+      validateTimeExpression({ type: 'DATE', offset: { unit: 'day', count: 1 } }, 'yesterday', [
+        'en',
+      ]).disagreed,
+    ).toContain('offset')
+    expect(
+      validateTimeExpression({ type: 'DATE', offset: { unit: 'day', count: -1 } }, 'yesterday', [
+        'en',
+      ]).matched,
+    ).toEqual(['offset'])
+    const explicit = validateTimeExpression(
+      { type: 'DATE', month: 5, day: 7 },
+      'yesterday, May 7',
+      ['en'],
+    )
+    expect(explicit.disagreed).toEqual([])
+    expect(explicit.matched).toEqual(expect.arrayContaining(['month', 'day']))
+  })
+
+  test('"10pm to 2am": endPoint.hour 3 disagrees, swapped ends disagree, and bare hour 10 without meridiem disagrees', () => {
+    const range = (
+      b: { hour: number; meridiem?: 'am' | 'pm' },
+      e: { hour: number; meridiem?: 'am' | 'pm' },
+    ) =>
       validateTimeExpression(
         {
           type: 'TIME',
-          beginPoint: { type: 'TIME', hour: b },
-          endPoint: { type: 'TIME', hour: e },
+          beginPoint: { type: 'TIME', ...b },
+          endPoint: { type: 'TIME', ...e },
         },
         '10pm to 2am',
         ['en'],
       )
-    expect(range(10, 2).disagreed).toEqual([])
-    expect(range(10, 3).disagreed).toEqual(['endPoint.hour'])
-    expect(range(2, 10).disagreed.length).toBeGreaterThan(0)
+    expect(range({ hour: 10, meridiem: 'pm' }, { hour: 2, meridiem: 'am' }).disagreed).toEqual([])
+    expect(range({ hour: 22 }, { hour: 2 }).disagreed).toEqual([])
+    expect(range({ hour: 10, meridiem: 'pm' }, { hour: 3, meridiem: 'am' }).disagreed).toEqual([
+      'endPoint.hour',
+    ])
+    expect(range({ hour: 22 }, { hour: 3 }).disagreed).toEqual(['endPoint.hour'])
+    expect(range({ hour: 10 }, { hour: 2 }).disagreed).toEqual(['beginPoint.hour'])
+    expect(
+      range({ hour: 2, meridiem: 'am' }, { hour: 10, meridiem: 'pm' }).disagreed.length,
+    ).toBeGreaterThan(0)
   })
 
   test('"3pm New York" with zone Europe/Madrid disagrees, with America/New_York matches', () => {

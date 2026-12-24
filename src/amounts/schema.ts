@@ -83,8 +83,17 @@ interface Pairing {
  */
 function isBadPairing(a: Pairing): boolean {
   if (a.currencyPower !== undefined && a.currency === undefined) return true
+  if (
+    a.scale?.min !== undefined &&
+    isDecimal(a.scale.min) &&
+    isDecimal(a.scale.max) &&
+    order(a.scale.min, a.scale.max) >= 0
+  )
+    return true
   const unit = readUnit(a.unit ?? '1')
   if (a.scale !== undefined && (a.currency !== undefined || (unit !== null && !isPlain(unit))))
+    return true
+  if (a.currency !== undefined && unit !== null && unit.kind === 'offset' && a.isDelta !== true)
     return true
   return a.isDelta === true && unit !== null && unit.dimension !== 'K'
 }

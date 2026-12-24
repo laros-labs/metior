@@ -136,8 +136,7 @@ export function wallOf(ns: bigint, zone: string): Wall {
 
 /**
  * Whole days, weeks, months or years from one instant to another on a zone's wall clock, signed and
- * truncated toward zero, as Temporal's `until` counts them with that unit as the largest: a 23-hour
- * day is one day, 31 January to 28 February no month.
+ * truncated toward zero, as Temporal's `until` counts them with that unit as both largest and smallest.
  */
 export function countCalendarUnits(
   from: Instant,
@@ -149,9 +148,7 @@ export function countCalendarUnits(
   const start = zonedOf(toNs(from), known).toPlainDateTime()
   const end = zonedOf(toNs(to), known).toPlainDateTime()
   // Source: https://tc39.es/proposal-temporal/docs/plaindatetime.html#until
-  // The unit as the largest only: a smallest unit of months rounds 31 January to 28 February up to a
-  // whole month, where the smaller parts left over are dropped here.
-  const counted = start.until(end, { largestUnit: unit })
+  const counted = start.until(end, { largestUnit: unit, smallestUnit: unit, roundingMode: 'trunc' })
   return BigInt(counted[`${unit}s`])
 }
 
@@ -181,14 +178,20 @@ export function formatClock(w: Wall, precision: Precision): string {
   return digits ? `${seconds}.${padNumber(w.ns, 9).slice(0, digits)}` : seconds
 }
 
-/** ISO 8601 with the zone's offset at that instant; seconds when not zero, or always at `second` and finer. */
+/** ISO 8601 with the zone's offset at that instant; omitted precision writes the shortest exact form. */
 export function formatInstant(i: Instant, zone: string, precision?: Precision): string {
   const z = zonedOf(toNs(i), parseKnownZone(zone))
   const w = wallOfZoned(z)
-  const fine = precision !== undefined && rankOf(precision) <= rankOf('second')
-  const clock = fine
-    ? formatClock(w, precision)
-    : formatClock(w, w.second === 0 ? 'minute' : 'second')
+  let clock: string
+  if (precision === undefined) {
+    clock =
+      w.ns !== 0
+        ? `${formatClock(w, 'second')}.${padNumber(w.ns, 9).replace(/0+$/, '')}`
+        : formatClock(w, w.second === 0 ? 'minute' : 'second')
+  } else {
+    const fine = rankOf(precision) <= rankOf('second')
+    clock = fine ? formatClock(w, precision) : formatClock(w, w.second === 0 ? 'minute' : 'second')
+  }
   return `${formatDay(w)}T${clock}${z.offset}`
 }
 

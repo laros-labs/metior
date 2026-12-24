@@ -31,7 +31,7 @@ Catch a `TimeError` and inspect its `code` (typed as `TimeErrorCode`) when parsi
 | Class | Thrown by | Code |
 | --- | --- | --- |
 | `RangeError` | `decimal` | `invalid_decimal`, `invalid_places`, `invalid_exponent`, `zero_denominator`. The message is the code; there is no `code` property |
-| `TimeError` | `time`, and `bridge` where it takes a time | `invalid_value`, `invalid_instant`, `invalid_calendar_date`, `invalid_zone`, `missing_zone`, `year_out_of_range`, `invalid_sig_digits`, `inverted_interval`, `precision_mismatch`, `invalid_rrule`. The message is the code, and so is the `code` property |
+| `TimeError` | `time`, and `bridge` where it takes a time | `invalid_value`, `invalid_instant`, `invalid_calendar_date`, `invalid_zone`, `missing_zone`, `year_out_of_range`, `invalid_sig_digits`, `inverted_interval`, `precision_mismatch`, `invalid_rrule`, `expansion_limit`. The message is the code, and so is the `code` property |
 | Zod issue | The `Amount`, `TimePoint`, `TimeInterval`, `CalendarPartial` and `Recurrence` schemas | `invalid_value` for an `Amount`; the `TimeError` code for a time shape |
 
 The error codes omit the input text. Lookup functions such as `readUnit` and `parseZone` return `null` for an unknown value. Grounding word readers return an empty array when they find no reading.

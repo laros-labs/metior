@@ -101,10 +101,10 @@ See [Standards, errors, and limits](./standards-and-limits.md#standards) for rec
 | `parseDuration(text)`, `formatDuration(parts)`, `DurationParts`, `CALENDAR_DESIGNATORS` | ISO 8601 duration parsing/normalization (`PT90M` -> `PT1H30M`) and calendar unit letter map | `invalid_value` |
 | `rawSpan(p, contextZone?)`, `effectiveSpan(t, contextZone?)`, `Span` | Period of a point or time in exact instants, half-open (`null` for open end) | `missing_zone`, `invalid_zone` |
 | `sameValue`, `sameSpan`, `overlaps`, `before`, `covers`, `compareOrder` | Value equality, span comparisons, and total boundary/form ordering | `missing_zone` |
-| `expandRecurrence(plan, window)`, `Occurrence`, `sameRecurrence`, `ruleUnitOf` | Expand up to 500 occurrences in a half-open window, compare normalized plans, inspect finest rule unit | `invalid_rrule`, `invalid_value` |
+| `expandRecurrence(plan, window)`, `Occurrence`, `sameRecurrence`, `ruleUnitOf` | Expand up to 500 occurrences in a half-open window, compare normalized plans, inspect finest rule unit | `invalid_rrule`, `invalid_value`, `expansion_limit` |
 | `isZone(zone)`, `parseZone(zone)`, `sameZone(a, b)` | Validate, normalize, and compare IANA zones and fixed offsets (`±14:00`) | none: `false` or `null` |
 | `weekdayOf(d)`, `Weekday`, `toWeekday`, `isDate`, `compareDays`, `addDays` | Calendar date arithmetic and ISO 8601 weekdays (Monday 1 to Sunday 7) | `invalid_value`, `invalid_calendar_date`, `missing_zone`, `invalid_zone`, `year_out_of_range` |
-| `TimeExpression`, `TimeExpressionType`, `TimeMod`, `Era`, `Hemisphere`, `RelativeTimeUnit`, `OffsetUnit`, `inheritRangeEnd` | Time expression Zod schemas, enums, and endpoint inheritance helper | |
+| `TimeExpression`, `TimeExpressionType`, `TimeMod`, `Era`, `Hemisphere`, `RelativeTimeUnit`, `OffsetUnit`, `inheritRangeEnd`, `settleByDaypart` | Time expression Zod schemas, enums, and helpers | |
 | `toTimes(expr, anchor, zone, policy?)`, `TimePolicy`, `TimeDirection`, `TimeResolution`, `TimeCandidate`, `TimeChoiceKey`, `Assumption`, `AssumedKey` | Resolve relative time expressions and inspect candidate choices/assumptions | `invalid_zone`, `invalid_calendar_date`, `inverted_interval`, `invalid_value`, `year_out_of_range` |
 | `TimeError`, `TimeErrorCode` | The error class and Zod enum of its codes | |
 

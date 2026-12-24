@@ -1,4 +1,6 @@
 import { Temporal } from 'temporal-polyfill'
+import { sameZoneRule } from '../metior.rules.canon.ts'
+import type { ZoneKind } from '../metior.types.canon.ts'
 import { padNumber } from './calendar.ts'
 import { refuse } from './errors.ts'
 
@@ -50,13 +52,33 @@ export const isZone = (zone: string): boolean => parseZone(zone) !== null
 /** The zone in Temporal's casing, or `invalid_zone`. */
 export const parseKnownZone = (zone: string): string => parseZone(zone) ?? refuse('invalid_zone')
 
-/** Whether two valid zone names identify the same IANA zone or fixed offset. */
+function zoneSpec(zone: string): {
+  kind: ZoneKind
+  zdt?: Temporal.ZonedDateTime
+  offset: number
+} {
+  const parsed = parseZone(zone)
+  if (parsed === null) return { kind: 'invalid', offset: 0 }
+  const zdt = new Temporal.ZonedDateTime(0n, parsed)
+  if (isOffset(parsed)) return { kind: 'fixed_offset', zdt, offset: zdt.offsetNanoseconds }
+  const fixed =
+    zdt.getTimeZoneTransition('previous') == null && zdt.getTimeZoneTransition('next') == null
+  return {
+    kind: fixed ? 'iana_fixed' : 'iana_dst',
+    zdt,
+    offset: fixed ? zdt.offsetNanoseconds : 0,
+  }
+}
+
+/** Whether two valid zone names identify the same IANA zone, fixed offset, or a constant-offset IANA zone and its offset. */
 export function sameZone(a: string, b: string): boolean {
-  const first = parseZone(a)
-  const second = parseZone(b)
-  return (
-    first !== null &&
-    second !== null &&
-    new Temporal.ZonedDateTime(0n, first).equals(new Temporal.ZonedDateTime(0n, second))
+  const za = zoneSpec(a)
+  const zb = zoneSpec(b)
+  return sameZoneRule(
+    za.kind,
+    zb.kind,
+    za.zdt !== undefined && zb.zdt !== undefined && za.zdt.equals(zb.zdt),
+    za.offset,
+    zb.offset,
   )
 }

@@ -1,3 +1,4 @@
+import { resolveHourCount } from '../metior.rules.canon.ts'
 import {
   addMonths,
   civilFromDays,
@@ -42,8 +43,8 @@ export const daysOf = (w: Wall): bigint => daysFromCivil(w)
 export const isBefore = (a: Wall, b: Wall): boolean => utcNs(a) < utcNs(b)
 
 /** An hour of 1 to 12 settled by a daypart: morning before noon, afternoon and evening after it, night 6 to 11 in the evening and 12 to 5 after midnight. */
-function settleByDaypart(hour: number, daypart: TimeExpression['daypart']): number {
-  if (hour === 0 || hour > 12) return hour
+export function settleByDaypart(hour: number, daypart: TimeExpression['daypart']): number {
+  if (daypart === undefined || hour === 0 || hour > 12) return hour
   if (daypart === 'morning') return hour % 12
   if (daypart === 'night') return hour === 12 ? 0 : hour >= 6 ? hour + 12 : hour
   return hour === 12 ? 12 : hour + 12
@@ -72,8 +73,15 @@ export function readClocks(e: TimeExpression, policy: TimePolicy): ClockReading[
     return [at((h % 12) + (e.meridiem === 'pm' ? 12 : 0))]
   }
   if (e.daypart !== undefined) return [at(settleByDaypart(h, e.daypart))]
-  if (e.clock24 === true || policy.hourCycle === 'prefer_24h' || h === 0 || h > 12) return [at(h)]
-  return [at(h % 12, 'am'), at((h % 12) + 12, 'pm')]
+  const count = resolveHourCount(
+    h,
+    false,
+    false,
+    e.clock24 === true,
+    policy.hourCycle ?? 'ambiguous_12h',
+  )
+  if (count === 2) return [at(h % 12, 'am'), at((h % 12) + 12, 'pm')]
+  return [at(h)]
 }
 
 /** A day's slot with a clock reading on it; hour 24 is the next day's midnight. */

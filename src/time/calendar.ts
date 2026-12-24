@@ -1,3 +1,4 @@
+import { calendarDateValid, isGregorianLeapYear } from '../metior.rules.canon.ts'
 import { refuse } from './errors.ts'
 
 /** A day of the proleptic Gregorian calendar, year 0 being 1 BCE. */
@@ -18,8 +19,7 @@ export const floorMod = (a: bigint, b: bigint): bigint => a - floorDiv(a, b) * b
 /** A whole number as digits, padded with zeros to `length`: `padNumber(7)` is `07`. */
 export const padNumber = (n: number | bigint, length = 2): string => String(n).padStart(length, '0')
 
-const isLeapYear = (year: bigint): boolean =>
-  floorMod(year, 4n) === 0n && (floorMod(year, 100n) !== 0n || floorMod(year, 400n) === 0n)
+const isLeapYear = (year: bigint): boolean => isGregorianLeapYear(Number(floorMod(year, 400n)))
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const
 
@@ -126,7 +126,10 @@ const toCivilDate = (d: Day): CivilDate => ({ year: Number(d.year), month: d.mon
 
 /** The day exists in its year, in any era: 29 February only in a leap year. */
 export const isDate = (d: CivilDate): boolean =>
-  Number.isSafeInteger(d.year) && isDay({ year: BigInt(d.year), month: d.month, day: d.day })
+  Number.isSafeInteger(d.year) &&
+  Number.isSafeInteger(d.month) &&
+  Number.isSafeInteger(d.day) &&
+  calendarDateValid(d.year, d.month, d.day)
 
 /** ISO 8601: Monday is 1. A day that does not exist is `invalid_calendar_date`. */
 export const weekdayOf = (d: CivilDate): Weekday => weekdayOfDays(daysFromCivil(toDay(d)))

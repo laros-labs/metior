@@ -1,4 +1,5 @@
-import { isClock, isDay } from './calendar.ts'
+import { calendarDateValid } from '../metior.rules.canon.ts'
+import { isClock } from './calendar.ts'
 import { refuse } from './errors.ts'
 
 /** RFC 5545's RRULE parts, in its order. */
@@ -76,7 +77,7 @@ export function readUntil(value: string): Until | null {
   const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = parts
     .slice(1, 7)
     .map(Number)
-  if (!isDay({ year: BigInt(year), month, day })) return null
+  if (!calendarDateValid(year, month, day)) return null
   if (parts[4] === undefined) return { year, month, day }
   const time = { hour, minute, second, utc: parts[7] === 'Z' }
   return isClock(time) ? { year, month, day, time } : null

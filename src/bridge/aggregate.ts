@@ -20,8 +20,10 @@ import {
   toRatio,
   type Ratio,
 } from '../decimal/index.ts'
+import { aggregateScaleAllowed } from '../metior.rules.canon.ts'
+import type { AmountScaleKind } from '../metior.types.canon.ts'
 import type { AggregateBasis, AggregateResult, IncompleteReason } from '../protocol/index.ts'
-import { compareOrder as compareTimes, rawSpan, type TimePoint } from '../time/index.ts'
+import { compareOrder as compareTimes, rawSpan, toNs, type TimePoint } from '../time/index.ts'
 import { fromBase, readUnit, type UnitInfo } from '../units/index.ts'
 import { secondsBetween } from './diff.ts'
 
@@ -88,7 +90,9 @@ function byKey(items: readonly TimedAmount[]): Map<string, TimedAmount[]> {
   const groups = new Map<string, TimedAmount[]>()
   for (const item of items) {
     const key = dimensionKey(item.amount)
-    groups.set(key, [...(groups.get(key) ?? []), item])
+    const list = groups.get(key)
+    if (list) list.push(item)
+    else groups.set(key, [item])
   }
   return groups
 }
@@ -128,6 +132,10 @@ function latest(items: readonly TimedAmount[], options: AggregateOptions): Resul
 
 /** `min` or `max` by the amounts' own order, given whole; an open end on the side it needs is `unbounded_range`. */
 function extreme(items: readonly TimedAmount[], op: 'min' | 'max', unit?: string): Result {
+  if (items.length === 1 && items[0]) {
+    const value = inUnit(items[0].amount, unit)
+    return value ? ok(items, value) : incomplete('mixed_dimensions', 1)
+  }
   const open = items.some(({ amount: { magnitude: m } }) =>
     m.kind === 'range' ? (op === 'min' ? m.min : m.max) === undefined : false,
   )
@@ -164,6 +172,11 @@ function unitsOf(items: readonly TimedAmount[], unit: string | undefined): Units
   return { infos: known, to, code, finest, coarsest }
 }
 
+function coarsestOf(units: Units): string | undefined {
+  const step = divRatios(units.coarsest, units.to.factor)
+  return formatResult(step, step) ?? undefined
+}
+
 /** A sum or a mean (`over` the count) worked out in base units, converted once into the result's unit. */
 function total(items: readonly TimedAmount[], units: Units, over?: number): Result {
   const first = items[0]?.amount
@@ -174,31 +187,46 @@ function total(items: readonly TimedAmount[], units: Units, over?: number): Resu
     ends.reduce<Ratio>((s, e) => addRatios(s, pick(e)?.value ?? ZERO), ZERO)
   const extra = over === undefined ? 0 : 2
   const isDelta = first.isDelta === true
-  const write = (base: Ratio): string | null => {
+  const finest = divRatios(units.finest, units.to.factor)
+  const write = (
+    base: Ratio,
+    mode: 'halfAway' | 'floor' | 'ceiling' = 'halfAway',
+  ): string | null => {
     const shared = over === undefined ? base : divRatios(base, toDec(String(over)))
-    const finest = divRatios(units.finest, units.to.factor)
-    return formatResult(fromBase(shared, units.to, isDelta), finest, extra)
+    return formatResult(fromBase(shared, units.to, isDelta), finest, extra, mode)
   }
-  const coarsest = formatResult(
-    divRatios(units.coarsest, units.to.factor),
-    divRatios(units.coarsest, units.to.factor),
-  )
-  const low = write(sum((e) => e.low))
-  const high = write(sum((e) => e.high))
-  if (low === null || high === null) return incomplete('unbounded_range', items.length)
+  const coarsest = coarsestOf(units)
+  const allPoints = items.every((i) => i.amount.magnitude.kind === 'point')
   const { magnitude: _m, approx: _a, ...rest } = first
-  const shape: Amount['magnitude'] = items.every((i) => i.amount.magnitude.kind === 'point')
-    ? { kind: 'point', value: low }
-    : {
-        kind: 'range',
-        min: low,
-        max: high,
-        ...(ends.some((e) => e.low?.open) && { minExclusive: true }),
-        ...(ends.some((e) => e.high?.open) && { maxExclusive: true }),
-      }
+  let shape: Amount['magnitude']
+  if (allPoints) {
+    const value = write(
+      sum((e) => e.low),
+      'halfAway',
+    )
+    if (value === null) return incomplete('unbounded_range', items.length)
+    shape = { kind: 'point', value }
+  } else {
+    const low = write(
+      sum((e) => e.low),
+      'floor',
+    )
+    const high = write(
+      sum((e) => e.high),
+      'ceiling',
+    )
+    if (low === null || high === null) return incomplete('unbounded_range', items.length)
+    shape = {
+      kind: 'range',
+      min: low,
+      max: high,
+      ...(ends.some((e) => e.low?.open) && { minExclusive: true }),
+      ...(ends.some((e) => e.high?.open) && { maxExclusive: true }),
+    }
+  }
   // A plain number names no unit, as written.
   const unit = first.unit === undefined && units.code === '1' ? {} : { unit: units.code }
-  return ok(items, { ...rest, ...unit, magnitude: shape }, coarsest ?? undefined)
+  return ok(items, { ...rest, ...unit, magnitude: shape }, coarsest)
 }
 
 /** A trend's numerator: the result's unit, or for an offset unit its step's base unit, since a change of degrees has no offset. */
@@ -245,10 +273,16 @@ function trend(items: readonly TimedAmount[], units: Units, options: AggregateOp
     return incomplete('mixed_dimensions', items.length)
   const times = items.map((i) => i.at)
   if (!times.every(isExact)) return incomplete('inexact_time', items.length)
-  const origin = rawSpan(times[0] as TimePoint).start
-  const xs = (times as TimePoint[]).map((t) => secondsBetween(origin, rawSpan(t).start))
-  const distinct = xs.filter((x, at) => xs.findIndex((y) => cmp(x, y) === 0) === at)
-  if (distinct.length < 2) return incomplete('insufficient_points', items.length)
+  const starts = (times as TimePoint[]).map((t) => rawSpan(t).start)
+  const [origin] = starts
+  if (!origin) return incomplete('insufficient_points', items.length)
+  const firstStart = toNs(origin)
+  let hasDistinct = false
+  const xs = starts.map((start) => {
+    if (!hasDistinct && toNs(start) !== firstStart) hasDistinct = true
+    return secondsBetween(origin, start)
+  })
+  if (!hasDistinct) return incomplete('insufficient_points', items.length)
   const ys = items.map((i) => intervalOf(i.amount).centre)
   // Base units per second, then the numerator's unit per `per`, both read by the unit module.
   const numerator = trendNumerator(units)
@@ -262,8 +296,44 @@ function trend(items: readonly TimedAmount[], units: Units, options: AggregateOp
   return ok(items, { ...rest, unit, magnitude: { kind: 'point', value } })
 }
 
-// `mean` is not one of them: one item writes its two extra places as many do.
-const ONE_ITEM_OPS: ReadonlySet<AggregateOp> = new Set(['sum', 'min', 'max', 'latest'])
+const STATISTICAL_BASES = new Set(['sd', 'se', 'ci', 'iqr'])
+
+const hasStatisticalSpread = (items: readonly TimedAmount[]): boolean =>
+  items.some(
+    (i) =>
+      i.amount.magnitude.kind === 'estimate' &&
+      i.amount.magnitude.basis !== undefined &&
+      STATISTICAL_BASES.has(i.amount.magnitude.basis),
+  )
+
+const isUnboundedRange = (a: Amount): boolean =>
+  a.magnitude.kind === 'range' && (a.magnitude.min === undefined || a.magnitude.max === undefined)
+
+function meanSingle(
+  first: Amount,
+  items: readonly TimedAmount[],
+  options: AggregateOptions,
+): Result {
+  const info = unitInfoOf(first)
+  if (info === null || info.kind === 'oneUnit') {
+    const value = inUnit(first, options.unit)
+    return value ? ok(items, value) : incomplete('mixed_dimensions', 1)
+  }
+  const units = unitsOf(items, options.unit)
+  if (!units) return incomplete('mixed_dimensions', 1)
+  const unscaled = first.scale !== undefined ? { ...first, scale: undefined } : first
+  const converted = convert(unscaled, units.code, 2)
+  if (!converted) return incomplete('unbounded_range', 1)
+  const withScale = first.scale !== undefined ? { ...converted, scale: first.scale } : converted
+  const { unit: _u, ...plain } = withScale
+  const value = first.unit === undefined && options.unit === undefined ? plain : withScale
+  return ok(items, value, coarsestOf(units))
+}
+
+function scaleAllowed(op: AggregateOp, kind: ReturnType<typeof scaleKindOf>): boolean {
+  const sk: AmountScaleKind = kind === 'oneUnit' ? 'one_unit' : kind
+  return aggregateScaleAllowed(op, sk, true)
+}
 
 /** Every op but `count` and `latest` over one dimension key: kinds of scale, ranges and the result's unit. */
 function aggregateKey(
@@ -274,19 +344,32 @@ function aggregateKey(
   const first = items[0]?.amount
   if (!first) return { status: 'empty', count: 0 }
   const kind = scaleKindOf(first)
-  const summable = kind === 'ratio'
-  const averaged = kind !== 'oneUnit'
-  if ((op === 'sum' && !summable) || ((op === 'mean' || op === 'trend') && !averaged))
-    return incomplete('unsupported_for_scale_kind', items.length)
   if (op === 'min' || op === 'max') return extreme(items, op, options.unit)
   if (op === 'trend' && items.length < 2) return incomplete('insufficient_points', items.length)
-  if (items.length === 1 && ONE_ITEM_OPS.has(op)) {
-    const value = inUnit(first, options.unit)
-    return value ? ok(items, value) : incomplete('mixed_dimensions', 1)
+  if (items.length === 1) {
+    if (
+      op === 'sum' ||
+      kind === 'oneUnit' ||
+      hasStatisticalSpread(items) ||
+      isUnboundedRange(first)
+    ) {
+      const value = inUnit(first, options.unit)
+      return value ? ok(items, value) : incomplete('mixed_dimensions', 1)
+    }
+    return meanSingle(first, items, options)
+  }
+  if (items.length >= 2) {
+    if (!scaleAllowed(op, kind)) return incomplete('unsupported_for_scale_kind', items.length)
+    if ((op === 'sum' || op === 'mean' || op === 'trend') && hasStatisticalSpread(items))
+      return incomplete('statistical_spread', items.length)
   }
   const units = unitsOf(items, options.unit)
   if (!units) return incomplete('mixed_dimensions', items.length)
-  if (op === 'trend') return trend(items, units, options)
+  if (op === 'trend') {
+    if (items.some((i) => isUnboundedRange(i.amount)))
+      return incomplete('unbounded_range', items.length)
+    return trend(items, units, options)
+  }
   return total(items, units, op === 'mean' ? items.length : undefined)
 }
 

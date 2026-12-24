@@ -13,7 +13,8 @@ const plan = (rule: string, at: string, zone = MADRID, duration?: string): Recur
 
 const occurrences = (rec: Recurrence, from: Instant, to: Instant): Instant[] => {
   const out = expandRecurrence(rec, { start: from, end: to }) as unknown as (
-    Instant | { start: Instant }
+    | Instant
+    | { start: Instant }
   )[]
   return out.map((o) => ('sec' in o ? o : o.start))
 }

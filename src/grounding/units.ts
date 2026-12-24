@@ -27,12 +27,17 @@ const UCUM = new Map([
   ['kilobyte', 'kBy'],
   ['kilogram', 'kg'],
   ['kilometer', 'km'],
+  ['kilometer-per-hour', 'km/h'],
   ['liter', 'L'],
+  ['liter-per-kilometer', 'L/km'],
   ['megabit', 'Mbit'],
   ['megabyte', 'MBy'],
   ['meter', 'm'],
+  ['meter-per-second', 'm/s'],
   ['microsecond', 'us'],
   ['mile', '[mi_i]'],
+  ['mile-per-gallon', '[mi_i]/[gal_us]'],
+  ['mile-per-hour', '[mi_i]/h'],
   ['mile-scandinavian', '10.km'],
   ['milliliter', 'mL'],
   ['millimeter', 'mm'],
@@ -53,13 +58,19 @@ const UCUM = new Map([
   ['year', 'a'],
 ])
 
+const isSanctioned = (unit: string, simple: ReadonlySet<string>): boolean => {
+  if (simple.has(unit)) return true
+  const parts = unit.split('-per-')
+  return parts.length === 2 && simple.has(parts[0] ?? '') && simple.has(parts[1] ?? '')
+}
+
 const DISPLAYS = ['long', 'short', 'narrow'] as const
 /** Each sanctioned unit's long, short and narrow names in the locale, at each plural category, the number taken out. */
 function* unitNames(locale: string): Generator<[string, string]> {
   const samples = pluralSamples(locale)
   const sanctioned = new Set(Intl.supportedValuesOf('unit'))
   for (const unit of UCUM.keys()) {
-    if (!sanctioned.has(unit)) continue
+    if (!isSanctioned(unit, sanctioned)) continue
     for (const unitDisplay of DISPLAYS) {
       const format = new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay })
       for (const n of samples) yield [wordsOf(format.formatToParts(n)), unit]

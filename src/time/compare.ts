@@ -1,7 +1,7 @@
 import { durationKeyOf } from './duration.ts'
 import { readPartial } from './partial.ts'
 import { readPoint } from './point.ts'
-import { isClockPrecision, rankOf } from './precision.ts'
+import { isZonedPrecision, rankOf } from './precision.ts'
 import type { CalendarPartial, LocatedTime, TimeInterval, TimePoint, TimeValue } from './shapes.ts'
 import { rawNs, readContext, spanNs, type NsSpan } from './span.ts'
 
@@ -29,7 +29,7 @@ const firstOf = (...orders: (() => Order)[]): Order => {
 
 function samePoint(a: TimePoint, b: TimePoint, context: string | undefined): boolean {
   if (a.precision !== b.precision || !a.approx !== !b.approx) return false
-  if (isClockPrecision(a.precision)) {
+  if (isZonedPrecision(a.precision)) {
     const x = rawNs(a, context)
     const y = rawNs(b, context)
     return x.start === y.start && x.end === y.end

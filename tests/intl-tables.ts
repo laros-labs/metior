@@ -39,7 +39,13 @@ export const relativeLocales = (): string[] => localesOf(Intl.RelativeTimeFormat
 export const dateLocales = (): string[] => localesOf(Intl.DateTimeFormat)
 
 export const foldName = (text: string, locale: string): string =>
-  text.normalize('NFC').toLocaleLowerCase(locale).replace(/’/g, "'").replace(/\s+/g, ' ').trim()
+  text
+    .normalize('NFC')
+    .replace(/\p{Bidi_Control}/gu, '')
+    .toLocaleLowerCase(locale)
+    .replace(/’/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
 
 const NUMBER_PARTS = new Set([
   'integer',

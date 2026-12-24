@@ -43,8 +43,9 @@ export function findAt<T>(
   tokens: readonly Token[],
   from: number,
   read: (words: string) => readonly T[],
+  window = WINDOW,
 ): Found<T> | undefined {
-  for (let size = Math.min(WINDOW, tokens.length - from); size > 0; size--) {
+  for (let size = Math.min(window, tokens.length - from); size > 0; size--) {
     const to = from + size
     const words = text.slice(tokens[from]?.start, tokens[to - 1]?.end)
     const values = read(words)
@@ -58,11 +59,12 @@ export function findAll<T>(
   text: string,
   tokens: readonly Token[],
   read: (words: string) => readonly T[],
+  window = WINDOW,
 ): Found<T>[] {
   const found: Found<T>[] = []
   let at = 0
   while (at < tokens.length) {
-    const hit = findAt(text, tokens, at, read)
+    const hit = findAt(text, tokens, at, read, window)
     if (hit) found.push(hit)
     at = hit?.to ?? at + 1
   }

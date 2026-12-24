@@ -42,7 +42,6 @@ const THIRDS_AT: Partial<Record<Precision, Precision>> = {
   quarter: 'month',
   week: 'day',
   day: 'hour',
-  daypart: 'hour',
   hour: 'minute',
   minute: 'second',
   second: 'millisecond',

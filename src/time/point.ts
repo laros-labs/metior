@@ -54,10 +54,12 @@ export const formatAtYear = (year: bigint): string =>
 
 /** A year in any written form `at` or EDTF uses, checked against MAX_YEAR; null when the text is not a year. */
 export function readYear(text: string): bigint | null {
-  const parts = /^(?:Y(-?)([1-9]\d*)|([+-]?)(\d+))$/.exec(text)
+  const parts = /^(?:Y(-?)([1-9]\d{4,})|([+-]?)(\d{4,}))$/.exec(text)
   if (!parts) return null
-  const [, ySign, yDigits, sign, digits] = parts
+  const [, ySign, yDigits, sign = '', digits] = parts
+  if (digits !== undefined && sign === '' && digits.length !== 4) return null
   const written = yDigits ?? digits ?? ''
+  if ((ySign || sign === '-') && /^0+$/.test(written)) return null
   if (written.replace(/^0+/, '').length > MAX_YEAR_DIGITS) return refuse('year_out_of_range')
   const year = BigInt(`${ySign || sign === '-' ? '-' : ''}${written}`)
   return year > MAX_YEAR || year < -MAX_YEAR ? refuse('year_out_of_range') : year
@@ -367,7 +369,11 @@ export function readPoint(p: TimePoint): ReadPoint {
   checkSigDigits(p, start.year)
   if (p.sigDigits === undefined)
     return { written: start, period: periodFrom(start, p.precision), zone }
-  const half = sigStep(start.year, p.sigDigits) / 2n
-  const period = { start: yearWall(start.year - half), next: yearWall(start.year + half) }
+  const step = sigStep(start.year, p.sigDigits)
+  const base = (start.year / step) * step
+  const period =
+    start.year >= 0n
+      ? { start: yearWall(base), next: yearWall(base + step) }
+      : { start: yearWall(base - step + 1n), next: yearWall(base + 1n) }
   return { written: start, period, zone }
 }

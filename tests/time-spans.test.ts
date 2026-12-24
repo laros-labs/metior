@@ -442,7 +442,7 @@ describe('forms that do not fit their precision', () => {
 })
 
 describe('far years', () => {
-  test('Y-66000000 with sigDigits 2 covers a million years (66.5 to 65.5 million years ago)', () => {
+  test('Y-66000000 with sigDigits 2 covers a million years (-66,999,999 to -66,000,000)', () => {
     const s = effective(point('Y-66000000', 'year', Z0, { sigDigits: 2 }))
     expect(secondsBetween(s.start!, s.end!)).toBe(2500n * DAYS_PER_400_YEARS * DAY)
   })
@@ -499,17 +499,19 @@ describe('far years', () => {
     expect(codeOf(() => effective(point('2026-03', 'month', Z0, { sigDigits: 1 })))).toBeTruthy()
   })
 
-  test('"66 million years ago" and "65.9 million years ago", said with two digits, overlap; neither is a single year', () => {
+  test('[metior-hard-cases] "66 million years ago" and "66.5 million years ago", said with two digits, cover the same span (-66,999,999 to -66,000,000); 65.9 million is separate', () => {
     const a = effective(point('Y-66000000', 'year', Z0, { sigDigits: 2 }))
-    const b = effective(point('Y-65900000', 'year', Z0, { sigDigits: 2 }))
-    expect(a.start!.sec < b.end!.sec && b.start!.sec < a.end!.sec).toBe(true)
+    const b = effective(point('Y-66500000', 'year', Z0, { sigDigits: 2 }))
+    const c = effective(point('Y-65900000', 'year', Z0, { sigDigits: 2 }))
+    expect(a).toEqual(b)
+    expect(a.end!.sec <= c.start!.sec).toBe(true)
   })
 
-  test('"around 1,500 years ago": 0500 with 1 digit covers 450 to 550, and approx widens it tenfold to 0 to 1000', () => {
+  test('[metior-hard-cases] "around 1,500 years ago": 0500 with 1 digit covers 500 to 599, and approx widens it tenfold to 0 to 1000', () => {
     expectSpan(
       effective(point('0500', 'year', Z0, { sigDigits: 1 })),
-      utc(450, 1, 1),
-      utc(550, 1, 1),
+      utc(500, 1, 1),
+      utc(600, 1, 1),
     )
     expectSpan(
       effective(point('0500', 'year', Z0, { sigDigits: 1, approx: true })),
